@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.movie.mapper.StatsMapper">
+
+    <resultMap id="BoxOfficeStatsResultMap" type="com.movie.vo.BoxOfficeStatsVO">
+        <result column="date" property="date"/>
+        <result column="film_id" property="filmId"/>
+        <result column="film_title" property="filmTitle"/>
+        <result column="order_count" property="orderCount"/>
+        <result column="ticket_count" property="ticketCount"/>
+        <result column="box_office" property="boxOffice"/>
+        <result column="avg_ticket_price" property="avgTicketPrice"/>
+    </resultMap>
+
+    <resultMap id="OccupancyStatsResultMap" type="com.movie.vo.OccupancyStatsVO">
+        <result column="date" property="date"/>
+        <result column="cinema_id" property="cinemaId"/>
+        <result column="cinema_name" property="cinemaName"/>
+        <result column="hall_id" property="hallId"/>
+        <result column="hall_name" property="hallName"/>
+        <result column="total_schedules" property="totalSchedules"/>
+        <result column="total_seats" property="totalSeats"/>
+        <result column="booked_seats" property="bookedSeats"/>
+        <result column="occupancy_rate" property="occupancyRate"/>
+    </resultMap>
+
+    <resultMap id="UserStatsResultMap" type="com.movie.vo.UserStatsVO">
+        <result column="date" property="date"/>
+        <result column="new_users" property="newUsers"/>
+        <result column="active_users" property="activeUsers"/>
+        <result column="total_users" property="totalUsers"/>
+        <result column="order_users" property="orderUsers"/>
+    </resultMap>
+
+    <resultMap id="OrderTrendResultMap" type="com.movie.vo.OrderTrendVO">
+        <result column="date" property="date"/>
+        <result column="order_count" property="orderCount"/>
+        <result column="box_office" property="boxOffice"/>
+        <result column="ticket_count" property="ticketCount"/>
+    </resultMap>
+
+    <resultMap id="CinemaBoxOfficeResultMap" type="com.movie.vo.CinemaBoxOfficeVO">
+        <result column="cinema_id" property="cinemaId"/>
+        <result column="cinema_name" property="cinemaName"/>
+        <result column="order_count" property="orderCount"/>
+        <result column="box_office" property="boxOffice"/>
+        <result column="rank" property="rank"/>
+    </resultMap>
+
+    <resultMap id="FilmTypeStatsResultMap" type="com.movie.vo.FilmTypeStatsVO">
+        <result column="type_name" property="typeName"/>
+        <result column="film_count" property="filmCount"/>
+        <result column="percentage" property="percentage"/>
+    </resultMap>
+
+    <resultMap id="RecentOrderResultMap" type="com.movie.vo.RecentOrderVO">
+        <result column="id" property="id"/>
+        <result column="order_no" property="orderNo"/>
+        <result column="film_name" property="filmName"/>
+        <result column="cinema_name" property="cinemaName"/>
+        <result column="hall_name" property="hallName"/>
+        <result column="start_time" property="startTime"/>
+        <result column="payment_amount" property="paymentAmount"/>
+        <result column="status" property="status"/>
+        <result column="seat_code" property="seatCode"/>
+        <result column="payment_time" property="paymentTime"/>
+        <result column="username" property="username"/>
+    </resultMap>
+
+    <resultMap id="HotFilmResultMap" type="com.movie.vo.HotFilmVO">
+        <result column="id" property="id"/>
+        <result column="title" property="title"/>
+        <result column="poster_url" property="posterUrl"/>
+        <result column="rating" property="rating"/>
+        <result column="order_count" property="orderCount"/>
+        <result column="box_office" property="boxOffice"/>
+        <result column="rank" property="rank"/>
+    </resultMap>
+
+    <select id="getBoxOfficeStats" resultMap="BoxOfficeStatsResultMap">
+        SELECT
+            DATE(o.payment_time) AS date,
+            f.id AS film_id,
+            f.title AS film_title,
+            COUNT(DISTINCT o.id) AS order_count,
+            COUNT(oi.id) AS ticket_count,
+            SUM(o.payment_amount) AS box_office,
+            ROUND(AVG(o.payment_amount), 2) AS avg_ticket_price
+        FROM orders o
+        INNER JOIN order_items oi ON o.id = oi.order_id
+        INNER JOIN schedules s ON o.schedule_id = s.id
+        INNER JOIN films f ON s.film_id = f.id
+        WHERE o.status = 1
+          AND o.payment_time IS NOT NULL
+          AND DATE(o.payment_time) BETWEEN #{startDate} AND #{endDate}
+          <if test="filmId != null">
+              AND f.id = #{filmId}
+          </if>
+        GROUP BY DATE(o.payment_time), f.id, f.title
+        ORDER BY date DESC, box_office DESC
+    </select>
+
+    <select id="getOccupancyStats" resultMap="OccupancyStatsResultMap">
+        SELECT
+            DATE(s.start_time) AS date,
+            c.id AS cinema_id,
+            c.name AS cinema_name,
+            h.id AS hall_id,
+            h.name AS hall_name,
+            COUNT(DISTINCT s.id) AS total_schedules,
+            SUM(h.total_seats) AS total_seats,
+            SUM(s.booked_seats) AS booked_seats,
+            ROUND(
+                CASE
+                    WHEN SUM(h.total_seats) > 0
+                    THEN (SUM(s.booked_seats) * 100.0 / SUM(h.total_seats))
+                    ELSE 0
+                END,
+                2
+            ) AS occupancy_rate
+        FROM schedules s
+        INNER JOIN cinemas c ON s.cinema_id = c.id
+        INNER JOIN halls h ON s.hall_id = h.id
+        WHERE s.status = 1
+          AND DATE(s.start_time) BETWEEN #{startDate} AND #{endDate}
+          <if test="cinemaId != null">
+              AND c.id = #{cinemaId}
+          </if>
+        GROUP BY DATE(s.start_time), c.id, c.name, h.id, h.name
+        ORDER BY date DESC, occupancy_rate DESC
+    </select>
+
+    <select id="getUserStats" resultMap="UserStatsResultMap">
+        SELECT
+            DATE(u.created_time) AS date,
+            COUNT(CASE WHEN DATE(u.created_time) = DATE(CURDATE()) THEN 1 END) AS new_users,
+            COUNT(CASE WHEN DATE(u.last_login_time) = DATE(CURDATE()) THEN 1 END) AS active_users,
+            COUNT(*) AS total_users,
+            COUNT(DISTINCT CASE WHEN o.id IS NOT NULL THEN u.id END) AS order_users
+        FROM users u
+        LEFT JOIN orders o ON u.id = o.user_id
+        WHERE DATE(u.created_time) BETWEEN #{startDate} AND #{endDate}
+        GROUP BY DATE(u.created_time)
+        ORDER BY date DESC
+    </select>
+
+    <select id="getFilmCount" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM films WHERE status = 1
+    </select>
+
+    <select id="getCinemaCount" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM cinemas WHERE status = 1
+    </select>
+
+    <select id="getOrderCount" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM orders WHERE status = 1
+    </select>
+
+    <select id="getUserCount" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM users WHERE status = 1
+    </select>
+
+    <select id="getTodayOrderCount" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM orders 
+        WHERE status = 1 AND DATE(payment_time) = CURDATE()
+    </select>
+
+    <select id="getTodayBoxOffice" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(payment_amount), 0) FROM orders 
+        WHERE status = 1 AND DATE(payment_time) = CURDATE()
+    </select>
+
+    <select id="getWeekOrderCount" resultType="java.lang.Integer">
+        SELECT COUNT(*) FROM orders 
+        WHERE status = 1 AND DATE(payment_time) BETWEEN #{startDate} AND #{endDate}
+    </select>
+
+    <select id="getWeekBoxOffice" resultType="java.math.BigDecimal">
+        SELECT COALESCE(SUM(payment_amount), 0) FROM orders 
+        WHERE status = 1 AND DATE(payment_time) BETWEEN #{startDate} AND #{endDate}
+    </select>
+
+    <select id="getOrderTrend" resultMap="OrderTrendResultMap">
+        SELECT
+            DATE(o.payment_time) AS date,
+            COUNT(DISTINCT o.id) AS order_count,
+            SUM(o.payment_amount) AS box_office,
+            COUNT(oi.id) AS ticket_count
+        FROM orders o
+        LEFT JOIN order_items oi ON o.id = oi.order_id
+        WHERE o.status = 1 
+          AND o.payment_time IS NOT NULL
+          AND DATE(o.payment_time) BETWEEN #{startDate} AND #{endDate}
+        GROUP BY DATE(o.payment_time)
+        ORDER BY date ASC
+    </select>
+
+    <select id="getCinemaBoxOfficeRank" resultMap="CinemaBoxOfficeResultMap">
+        SELECT
+            c.id AS cinema_id,
+            c.name AS cinema_name,
+            COUNT(DISTINCT o.id) AS order_count,
+            COALESCE(SUM(o.payment_amount), 0) AS box_office
+        FROM cinemas c
+        LEFT JOIN schedules s ON c.id = s.cinema_id
+        LEFT JOIN orders o ON s.id = o.schedule_id AND o.status = 1
+            <if test="startDate != null and endDate != null">
+                AND DATE(o.payment_time) BETWEEN #{startDate} AND #{endDate}
+            </if>
+        WHERE c.status = 1
+        GROUP BY c.id, c.name
+        ORDER BY box_office DESC
+        <if test="limit != null">
+            LIMIT #{limit}
+        </if>
+    </select>
+
+    <select id="getFilmTypeStats" resultMap="FilmTypeStatsResultMap">
+        SELECT
+            type_name,
+            COUNT(*) AS film_count,
+            ROUND(COUNT(*) * 100.0 / (SELECT COUNT(*) FROM films WHERE status = 1), 2) AS percentage
+        FROM (
+            SELECT
+                TRIM(SUBSTRING_INDEX(SUBSTRING_INDEX(f.type, '/', numbers.n), '/', -1)) AS type_name
+            FROM films f
+            INNER JOIN (
+                SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5
+            ) numbers
+            ON CHAR_LENGTH(f.type) - CHAR_LENGTH(REPLACE(f.type, '/', '')) >= numbers.n - 1
+            WHERE f.status = 1
+        ) AS split_types
+        GROUP BY type_name
+        ORDER BY film_count DESC
+    </select>
+
+    <select id="getRecentOrders" resultMap="RecentOrderResultMap">
+        SELECT
+            o.id,
+            o.order_no,
+            f.title AS film_name,
+            c.name AS cinema_name,
+            h.name AS hall_name,
+            s.start_time,
+            o.payment_amount,
+            o.status,
+            GROUP_CONCAT(oi.seat_code SEPARATOR ',') AS seat_code,
+            o.payment_time,
+            u.username
+        FROM orders o
+        INNER JOIN schedules s ON o.schedule_id = s.id
+        INNER JOIN films f ON s.film_id = f.id
+        INNER JOIN cinemas c ON s.cinema_id = c.id
+        INNER JOIN halls h ON s.hall_id = h.id
+        INNER JOIN users u ON o.user_id = u.id
+        INNER JOIN order_items oi ON o.id = oi.order_id
+        WHERE o.status = 1
+        GROUP BY o.id, o.order_no, f.title, c.name, h.name, s.start_time, 
+                 o.payment_amount, o.status, o.payment_time, u.username
+        ORDER BY o.payment_time DESC
+        <if test="limit != null">
+            LIMIT #{limit}
+        </if>
+    </select>
+
+    <select id="getHotFilms" resultMap="HotFilmResultMap">
+        SELECT
+            f.id,
+            f.title,
+            f.poster_url,
+            f.rating,
+            COUNT(DISTINCT o.id) AS order_count,
+            COALESCE(SUM(o.payment_amount), 0) AS box_office
+        FROM films f
+        LEFT JOIN schedules s ON f.id = s.film_id
+        LEFT JOIN orders o ON s.id = o.schedule_id AND o.status = 1
+        WHERE f.status = 1
+        GROUP BY f.id, f.title, f.poster_url, f.rating
+        ORDER BY order_count DESC, box_office DESC
+        <if test="limit != null">
+            LIMIT #{limit}
+        </if>
+    </select>
+
+</mapper>

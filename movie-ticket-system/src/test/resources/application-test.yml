@@ -1,0 +1,3 @@
+jwt:
+  secret: mySecretKeyForJwtTokenGenerationThatIsLongEnough
+  expiration: 86400000

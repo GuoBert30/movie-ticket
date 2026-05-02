@@ -1,0 +1,17 @@
+target/
+*.iml
+.idea/
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+.DS_Store
+*.log
+*.tmp
+*.bak
+*.swp
+*~.nib
+local.properties
+.metadata
+.recommenders/
